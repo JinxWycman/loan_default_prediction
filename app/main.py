@@ -10,16 +10,27 @@ app = FastAPI(title="Loan Default Prediction API",
               description="API for predicting loan default risk",
               version="1.0.0")
 
-# Load improved model
-try:
-    model_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'models', 'improved_model.pkl')
-    feature_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'models', 'feature_info.pkl')
-    model = joblib.load(model_path)
-    feature_info = joblib.load(feature_path)
-    MODEL_LOADED = True
-except Exception as e:
-    print(f"Warning: Could not load model - {e}")
-    MODEL_LOADED = False
+# Global model cache (lazy load)
+model = None
+feature_info = None
+
+def load_model():
+    """Lazy load model only when needed"""
+    global model, feature_info
+    if model is None:
+        try:
+            model_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'models', 'improved_model.pkl')
+            feature_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'models', 'feature_info.pkl')
+            model = joblib.load(model_path)
+            feature_info = joblib.load(feature_path)
+            print("✓ Model loaded successfully")
+        except Exception as e:
+            print(f"✗ Error loading model: {e}")
+            raise
+
+def is_model_loaded():
+    """Check if model is loaded"""
+    return model is not None
 
 class LoanApplication(BaseModel):
     annual_inc: float
@@ -40,12 +51,13 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    return {"status": "healthy", "model_loaded": MODEL_LOADED}
+    return {"status": "healthy", "model_loaded": is_model_loaded()}
 
 @app.post("/predict", response_model=PredictionResponse)
 async def predict(application: LoanApplication):
-    if not MODEL_LOADED:
-        raise HTTPException(status_code=500, detail="Model not loaded")
+    load_model()  # Lazy load model on first request
+    if model is None:
+        raise HTTPException(status_code=500, detail="Model failed to load")
     
     try:
         # Create features in correct order
