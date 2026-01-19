@@ -100,9 +100,10 @@ def load_model():
     try:
         model = joblib.load('models/improved_model.pkl')
         feature_info = joblib.load('models/feature_info.pkl')
+        st.sidebar.success("✓ Local model loaded")
         return model, feature_info, "local"
-    except:
-        # Fall back to API
+    except Exception as e:
+        st.sidebar.info(f"Using API for predictions (local model: {str(e)[:50]}...)")
         return None, None, "api"
 
 model, feature_info, model_source = load_model()
@@ -110,6 +111,7 @@ model, feature_info, model_source = load_model()
 # API endpoint (use environment variable or default)
 import os
 API_URL = os.getenv('API_URL', 'https://loan-default-app-n4fh.onrender.com')
+st.sidebar.info(f"📡 API: {API_URL}")
 
 # Sidebar for settings
 st.sidebar.header("ℹ️ App Info")
