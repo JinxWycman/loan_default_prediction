@@ -96,15 +96,20 @@ USD_TO_KSH = 130  # 1 USD = ~130 KSH
 # Load model
 @st.cache_resource
 def load_model():
+    """Load model from local or use API"""
     try:
         model = joblib.load('models/improved_model.pkl')
         feature_info = joblib.load('models/feature_info.pkl')
-        return model, feature_info
+        return model, feature_info, "local"
     except:
-        st.error("❌ Model not found. Please train the model first.")
-        return None, None
+        # Fall back to API
+        return None, None, "api"
 
-model, feature_info = load_model()
+model, feature_info, model_source = load_model()
+
+# API endpoint (use environment variable or default)
+import os
+API_URL = os.getenv('API_URL', 'https://loan-default-app-n4fh.onrender.com')
 
 # Sidebar for settings
 st.sidebar.header("ℹ️ App Info")
@@ -234,18 +239,35 @@ if model:
     
     # Predict button
     if st.button("🔮 Predict Default Risk", type="primary", use_container_width=True):
-        # Create feature array in correct order (using USD values for model)
-        features = np.array([[
-            annual_income_usd,    # revenue (converted to USD)
-            dti_ratio,            # dti_n  
-            loan_amount_usd,      # loan_amnt (converted to USD)
-            credit_score,         # fico_n
-            experience            # experience_c
-        ]])
-        
         try:
-            prediction = model.predict(features)[0]
-            probability = model.predict_proba(features)[0][1]
+            # Use API if model not available locally
+            if model_source == "api":
+                payload = {
+                    "annual_inc": annual_income_usd,
+                    "loan_amnt": loan_amount_usd,
+                    "fico_score": credit_score,
+                    "dti": dti_ratio,
+                    "experience": experience
+                }
+                response = requests.post(f"{API_URL}/predict", json=payload)
+                if response.status_code == 200:
+                    result = response.json()
+                    prediction = result['prediction']
+                    probability = result['probability']
+                else:
+                    st.error(f"API Error: {response.text}")
+                    st.stop()
+            else:
+                # Use local model
+                features = np.array([[
+                    annual_income_usd,    # revenue
+                    dti_ratio,            # dti_n  
+                    loan_amount_usd,      # loan_amnt
+                    credit_score,         # fico_n
+                    experience            # experience_c
+                ]])
+                prediction = model.predict(features)[0]
+                probability = model.predict_proba(features)[0][1]
             
             st.header("🎯 Prediction Results")
             
